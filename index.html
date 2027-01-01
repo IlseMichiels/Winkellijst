@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="nl-BE"><head><meta charset="utf-8">
+<title>Winkellijst Zenia Boulevard</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Winkellijst">
+<meta name="theme-color" content="#0a5aa8">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#071d33);--ink:light-dark(#0b2239,#eef6ff);--soft:light-dark(#4b6074,#a9c0d6);--line:light-dark(#d5dee7,#234261);--sea:light-dark(#0a5aa8,#0a4785);--sun:#ffd23f;--link:light-dark(#0a5aa8,#8cc8ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Outfit,system-ui,sans-serif;overflow-x:clip}
+header,main{padding:24px max(5vw,16px)}
+header>*,main>*{max-width:720px;margin-inline:auto}
+header{background:var(--sea);color:#fff}
+h1{font-size:34px;line-height:1.05;margin-block:0 8px}
+header p{margin-block:0 16px}
+#bar{height:14px;border-radius:7px;background:#ffffff40;overflow:hidden}
+#fill{height:100%;width:0;background:var(--sun)}
+#count{font-weight:700;font-size:20px;margin-block:10px 0}
+#status{font-size:14px;margin-block:4px 0}
+label.hide{display:flex;gap:10px;align-items:center;min-height:44px}
+h2{font-size:24px;line-height:1.15;margin-block:28px 0}
+h2+p{margin-block:4px 0;color:var(--soft);font-size:15px}
+h3{font-size:16px;font-weight:500;color:var(--link);margin-block:18px 2px}
+.row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.row label{flex:1;display:flex;gap:14px;align-items:center;min-height:54px;padding-block:8px;cursor:pointer;overflow-wrap:anywhere}
+input[type=checkbox]{flex:none;width:26px;height:26px;margin:0;accent-color:var(--sea)}
+small{display:block;font-size:14px;color:var(--soft)}
+.done b{text-decoration:line-through;color:var(--soft)}b{font-weight:500}
+.hiding .done{display:none}
+button,input[type=text],select{font:inherit;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px}
+.row button{border:0;color:var(--soft);font-size:15px}
+form{display:grid;gap:10px;margin-top:12px}form label{font-size:15px}form input,form select{display:block;width:100%;margin-top:4px}
+form button{background:var(--sun);color:#0b2239;border:0;font-weight:700}
+#undo{position:fixed;inset:auto 16px 16px;display:flex;justify-content:space-between;align-items:center;max-width:720px;margin:auto;padding:8px 8px 8px 16px;border-radius:12px;background:var(--ink);color:var(--bg)}#undo[hidden]{display:none}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+footer{color:var(--soft);font-size:15px;margin-block:32px 72px}
+</style></head><body>
+<header><h1>Winkellijst Zenia Boulevard</h1>
+<p>Winkels open 10-22 u op 7, 8, 9, 11 en 12 januari. Dicht op wo 6 en zo 10 januari.</p>
+<div id="bar"><div id="fill"></div></div>
+<p id="count" aria-live="polite"></p><p id="status" aria-live="polite">Vinkjes worden op dit toestel bewaard</p>
+<label class="hide"><input type="checkbox" id="hide">Verberg wat klaar is</label></header>
+<main><div id="list"></div>
+<h2>Zelf iets toevoegen</h2>
+<form id="add"><label>Wat?<input type="text" id="what" maxlength="120" autocomplete="off" placeholder="bv. kussens, 2 stuks"></label>
+<label>Wanneer?<select id="when"></select></label><button>Toevoegen</button></form>
+<footer>Winkels en uren volgens zeniaboulevard.es, bekeken op 1 januari 2027. "Nagaan" betekent dat de winkel het wellicht heeft, maar dat het niet op de winkelpagina staat.</footer></main>
+<div id="undo" hidden><span>Verwijderd</span><button type="button" id="undobtn">Ongedaan maken</button></div>
+<script>{
+const $=i=>document.getElementById(i);
+// Vaste lijst: [dag-id, titel, uitleg, [[winkel, [[id, wat, tip]]]]]
+const DAYS=[
+["d0","Vóór vertrek","Op 6 januari zijn de winkels dicht.",[["Thuis",[
+ ["p1","Bedden en dekens opmeten","Spaanse maten kunnen afwijken"],["p2","Plaats voor meubels opmeten",""],["p3","Kofferruimte opmeten",""],["p4","Lakens en dekens voor de eerste nacht","Als er nog niets in het appartement ligt"]]]]],
+["d7","Donderdag 7 januari","Het dringendste en het grote werk.",[
+ ["Tramas · gelijkvloers, C-3",[["a1","Lakens","Ook bij Primark, Zara Home, Alcampo"],["a2","Donsdekens",""]]],
+ ["Conforama · verdieping 1, A-9, parking Puerta de Europa",[["a3","Meubels","Vraag levering ten laatste 12/1"],["a4","Ligbedden voor de tuin","Heeft tuinmeubelen, ligbedden nagaan"]]],
+ ["Leroy Merlin · gelijkvloers, C-1, buitenparking",[["a5","Opbergkist","Nagaan"]]]]],
+["d8","Vrijdag 8 januari","Toestellen en keuken.",[
+ ["MediaMarkt · gelijkvloers, E-4, bij Zara",[["b1","Koffiezet","Nagaan, anders Alcampo"]]],
+ ["Conforama · verdieping 1, A-9",[["b2","Microgolfoven","Of vergelijk bij MediaMarkt"]]],
+ ["Alcampo · gelijkvloers, B-3",[["b3","Klein keukengerei","Nagaan, anders Zara Home"]]]]],
+["d11","Maandag 11 januari","Kleren, schoenen en ondergoed.",[
+ ["Primark · gelijkvloers, A-4, naast Alcampo",[["c1","Ondergoed","Ook Women'secret, Oysho, Tezenis"]]],
+ ["Galerij",[["c2","Kleren","Primark, Lefties, C&A, H&M, Zara, Mango"],["c3","Schoenen","Deichmann, Skechers, Geox, Marypaz"]]]]],
+["d12","Dinsdag 12 januari","Reserve: wat nog ontbreekt of geruild moet worden.",[]]];
+const fixed=new Set(DAYS.flatMap(d=>d[3].flatMap(s=>s[1].map(i=>i[0]))));
+const KEY="zenia-lijst";
+let S={docs:{}},gone=null,timer;
+try{S=JSON.parse(localStorage.getItem(KEY))||S}catch{}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{$("status").textContent="Bewaren lukt niet op dit toestel (privévenster?)"}};
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+
+function row(id,text,tip,own){
+  const box=el("input",{type:"checkbox",id:"i-"+id});
+  box.onchange=()=>save(id,{...S.docs[id],done:box.checked});
+  const t=el("span",{},el("b",{textContent:text}));if(tip)t.append(el("small",{textContent:tip}));
+  const r=el("div",{className:"row",id:"r-"+id},el("label",{},box,t));
+  if(own){const x=el("button",{type:"button",textContent:"Verwijder"});x.ariaLabel="Verwijder "+text;x.onclick=()=>{gone=[id,S.docs[id]];save(id,null);$("undo").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("undo").hidden=true,8000)};r.append(x)}
+  return r}
+for(const [d,title,sub,shops] of DAYS){
+  $("list").append(el("h2",{textContent:title}),el("p",{textContent:sub}));
+  for(const [s,items] of shops)$("list").append(el("h3",{textContent:s}),...items.map(i=>row(...i)));
+  $("list").append(el("div",{id:"own-"+d}));
+  $("when").append(el("option",{value:d,textContent:title}))}
+$("when").value="d7";
+
+function paint(){
+  const own=Object.entries(S.docs).filter(([i,v])=>!fixed.has(i)&&v&&v.text).sort((a,b)=>(a[1].at||0)-(b[1].at||0));
+  const ids=new Set(own.map(o=>o[0]));
+  for(const r of document.querySelectorAll('[id^="own-"] .row'))if(!ids.has(r.id.slice(2)))r.remove();
+  for(const [i,v] of own)if(!$("r-"+i))($("own-"+v.day)||$("own-d12")).append(row(i,String(v.text),"",true));
+  let n=0;const all=[...fixed,...ids];
+  for(const i of all){const on=!!S.docs[i]?.done;n+=on;$("i-"+i).checked=on;$("r-"+i).classList.toggle("done",on)}
+  $("fill").style.width=100*n/all.length+"%";
+  $("count").textContent=n===all.length?"Alles is klaar":`${n} van ${all.length} klaar`}
+
+function save(id,v){if(v)S.docs[id]=v;else delete S.docs[id];keep();paint()}
+$("hide").onchange=e=>$("list").classList.toggle("hiding",e.target.checked);
+$("undobtn").onclick=()=>{if(gone)save(...gone);gone=null;$("undo").hidden=true};
+$("add").onsubmit=e=>{e.preventDefault();const t=$("what").value.trim();if(!t)return $("what").focus();
+  save("x"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),{text:t,day:$("when").value,done:false,at:Date.now()});$("what").value=""};
+paint();
+
+// Bewaart de app op het toestel, zodat ze ook zonder internet opent
+navigator.serviceWorker?.register("sw.js").catch(()=>{});
+}</script></body></html>
