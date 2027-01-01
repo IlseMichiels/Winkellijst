@@ -32,6 +32,9 @@ input[type=checkbox]{flex:none;width:26px;height:26px;margin:0;accent-color:var(
 small{display:block;font-size:14px;color:var(--soft)}
 .done b{text-decoration:line-through;color:var(--soft)}b{font-weight:500}
 .hiding .done{display:none}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+nav button[aria-pressed=true]{background:var(--sea);color:#fff;border-color:var(--sea);font-weight:700}
+#shopview>label{display:block;font-size:15px;margin-top:20px}#pick{display:block;width:100%;margin-top:4px}[hidden]{display:none!important}
 button,input[type=text],select{font:inherit;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px}
 .row button{border:0;color:var(--soft);font-size:15px}
 form{display:grid;gap:10px;margin-top:12px}form label{font-size:15px}form input,form select{display:block;width:100%;margin-top:4px}
@@ -45,10 +48,13 @@ footer{color:var(--soft);font-size:15px;margin-block:32px 72px}
 <div id="bar"><div id="fill"></div></div>
 <p id="count" aria-live="polite"></p><p id="status" aria-live="polite">Vinkjes worden op dit toestel bewaard</p>
 <label class="hide"><input type="checkbox" id="hide">Verberg wat klaar is</label></header>
-<main><div id="list"></div>
+<main><nav aria-label="Weergave"><button type="button" id="t-day" aria-pressed="true">Per dag</button><button type="button" id="t-shop" aria-pressed="false">Per winkel</button></nav>
+<div id="list"></div>
+<div id="shopview" hidden><label>Welke winkel?<select id="pick"></select></label><div id="shops"></div></div>
 <h2>Zelf iets toevoegen</h2>
 <form id="add"><label>Wat?<input type="text" id="what" maxlength="120" autocomplete="off" placeholder="bv. kussens, 2 stuks"></label>
-<label>Wanneer?<select id="when"></select></label><button>Toevoegen</button></form>
+<label>Wanneer?<select id="when"></select></label>
+<label>Welke winkel?<select id="where"></select></label><button>Toevoegen</button></form>
 <footer>Winkels en uren volgens zeniaboulevard.es, bekeken op 1 januari 2027. "Nagaan" betekent dat de winkel het wellicht heeft, maar dat het niet op de winkelpagina staat.</footer></main>
 <div id="undo" hidden><span>Verwijderd</span><button type="button" id="undobtn">Ongedaan maken</button></div>
 <script>{
@@ -76,11 +82,12 @@ try{S=JSON.parse(localStorage.getItem(KEY))||S}catch{}
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{$("status").textContent="Bewaren lukt niet op dit toestel (privévenster?)"}};
 const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
 
-function row(id,text,tip,own){
-  const box=el("input",{type:"checkbox",id:"i-"+id});
+function row(id,text,tip,own,pre=""){
+  const box=el("input",{type:"checkbox",id:pre+"i-"+id});
   box.onchange=()=>save(id,{...S.docs[id],done:box.checked});
   const t=el("span",{},el("b",{textContent:text}));if(tip)t.append(el("small",{textContent:tip}));
-  const r=el("div",{className:"row",id:"r-"+id},el("label",{},box,t));
+  const r=el("div",{className:"row",id:pre+"r-"+id},el("label",{},box,t));
+  r.dataset.id=id;
   if(own){const x=el("button",{type:"button",textContent:"Verwijder"});x.ariaLabel="Verwijder "+text;x.onclick=()=>{gone=[id,S.docs[id]];save(id,null);$("undo").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("undo").hidden=true,8000)};r.append(x)}
   return r}
 for(const [d,title,sub,shops] of DAYS){
@@ -90,22 +97,56 @@ for(const [d,title,sub,shops] of DAYS){
   $("when").append(el("option",{value:d,textContent:title}))}
 $("when").value="d7";
 
+// Per winkel: eerst wat daar gepland staat, dan wat er volgens de tip ook te koop is
+const SHOPS={};
+for(const [d,,,shops] of DAYS)if(d!=="d0")for(const [s,items] of shops){
+  const [name,loc=""]=s.split(" · "),o=SHOPS[name]??={loc:"",items:[]};
+  if(loc.length>o.loc.length)o.loc=loc;o.items.push(...items)}
+const MORE=["Zara Home","Zara","Mango","H&M","C&A","Lefties","Women'secret","Oysho","Tezenis","Deichmann","Skechers","Geox","Marypaz"];
+const NONE="Nog geen winkel gekozen";
+const sells=(tip,s)=>(s==="Zara"?tip.replaceAll("Zara Home",""):tip).includes(s);
+const every=Object.values(SHOPS).flatMap(o=>o.items);
+let ownKey="";
+const group=(t,names)=>{const g=el("optgroup",{label:t});g.append(...names.map(n=>el("option",{value:n,textContent:n})));return g};
+const MAIN=Object.keys(SHOPS).sort();
+$("pick").append(el("option",{value:"",textContent:"Alle winkels"}),group("Gepland",MAIN),group("Andere winkels",[...MORE].sort()));
+$("where").append(el("option",{value:"",textContent:"Weet ik nog niet"}),group("Gepland",MAIN),group("Andere winkels",[...MORE].sort()));
+function drawShops(){
+  const one=$("pick").value,out=$("shops"),own=Object.entries(S.docs).filter(([i,v])=>!fixed.has(i)&&v&&v.text);
+  const ownRows=s=>own.filter(o=>(o[1].shop||"")===s).map(([i,v])=>row(i,String(v.text),"",true,"s-"));
+  out.replaceChildren();
+  for(const s of one?[one]:[...MAIN,...MORE.filter(m=>own.some(o=>o[1].shop===m))]){
+    const o=SHOPS[s]||{loc:"",items:[]},mine=[...o.items.map(i=>row(...i,false,"s-")),...ownRows(s)];
+    out.append(el("h2",{textContent:s==="Galerij"?"Galerij (kleding en schoenen)":s}));
+    if(o.loc)out.append(el("p",{textContent:o.loc}));
+    out.append(...mine);
+    const also=one?every.filter(i=>!o.items.includes(i)&&sells(i[2],s)):[];
+    if(also.length)out.append(el("h3",{textContent:"Kan hier ook"}),...also.map(i=>row(...i,false,"s-")))}
+  const loose=one?[]:ownRows("");
+  if(loose.length)out.append(el("h2",{textContent:NONE}),...loose)}
+const tab=shop=>{$("list").hidden=shop;$("shopview").hidden=!shop;$("t-day").ariaPressed=!shop;$("t-shop").ariaPressed=shop;
+  try{localStorage.setItem(KEY+"-tab",JSON.stringify([shop,$("pick").value]))}catch{}};
+$("t-day").onclick=()=>tab(false);$("t-shop").onclick=()=>tab(true);
+$("pick").onchange=()=>{$("where").value=$("pick").value;drawShops();paint();tab(true)};
+
 function paint(){
   const own=Object.entries(S.docs).filter(([i,v])=>!fixed.has(i)&&v&&v.text).sort((a,b)=>(a[1].at||0)-(b[1].at||0));
   const ids=new Set(own.map(o=>o[0]));
   for(const r of document.querySelectorAll('[id^="own-"] .row'))if(!ids.has(r.id.slice(2)))r.remove();
   for(const [i,v] of own)if(!$("r-"+i))($("own-"+v.day)||$("own-d12")).append(row(i,String(v.text),"",true));
+  const k=JSON.stringify(own.map(o=>[o[0],o[1].shop]));if(k!==ownKey){ownKey=k;drawShops()}
   let n=0;const all=[...fixed,...ids];
-  for(const i of all){const on=!!S.docs[i]?.done;n+=on;$("i-"+i).checked=on;$("r-"+i).classList.toggle("done",on)}
+  for(const i of all){const on=!!S.docs[i]?.done;n+=on;for(const r of document.querySelectorAll(`[data-id="${i}"]`)){r.querySelector("input").checked=on;r.classList.toggle("done",on)}}
   $("fill").style.width=100*n/all.length+"%";
   $("count").textContent=n===all.length?"Alles is klaar":`${n} van ${all.length} klaar`}
 
 function save(id,v){if(v)S.docs[id]=v;else delete S.docs[id];keep();paint()}
-$("hide").onchange=e=>$("list").classList.toggle("hiding",e.target.checked);
+$("hide").onchange=e=>document.querySelector("main").classList.toggle("hiding",e.target.checked);
 $("undobtn").onclick=()=>{if(gone)save(...gone);gone=null;$("undo").hidden=true};
 $("add").onsubmit=e=>{e.preventDefault();const t=$("what").value.trim();if(!t)return $("what").focus();
-  save("x"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),{text:t,day:$("when").value,done:false,at:Date.now()});$("what").value=""};
-paint();
+  save("x"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),{text:t,day:$("when").value,shop:$("where").value,done:false,at:Date.now()});$("what").value=""};
+try{const [s,p]=JSON.parse(localStorage.getItem(KEY+"-tab"));$("pick").value=p;tab(!!s)}catch{}
+drawShops();paint();
 
 // Bewaart de app op het toestel, zodat ze ook zonder internet opent
 navigator.serviceWorker?.register("sw.js").catch(()=>{});
